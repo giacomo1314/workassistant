@@ -37,32 +37,49 @@ export default async (req) => {
         parts: [{ text: m.content }],
       }));
 
-    const response = await fetch(
-      'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent',
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': apiKey,
-        },
-        body: JSON.stringify({
-          ...(systemMessage
-            ? {
-                system_instruction: {
-                  parts: [{ text: systemMessage.content }],
-                },
-              }
-            : {}),
-          contents,
-          generationConfig: {
-            maxOutputTokens: 300,
-            temperature: 0.7,
-          },
-        }),
-      }
-    );
+    let response;
+    let data;
 
-    const data = await response.json();
+    for (let attempt = 0; attempt < 3; attempt++) {
+      response = await fetch(
+        'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': apiKey,
+          },
+          body: JSON.stringify({
+            ...(systemMessage
+              ? {
+                  system_instruction: {
+                    parts: [{ text: systemMessage.content }],
+                  },
+                }
+              : {}),
+            contents,
+            generationConfig: {
+              maxOutputTokens: 300,
+              temperature: 0.7,
+            },
+          }),
+        }
+      );
+
+      data = await response.json();
+
+      if (
+        response.ok ||
+        (response.status !== 503 && response.status !== 429) ||
+        attempt === 2
+      ) {
+        break;
+      }
+
+      await new Promise((resolve) =>
+        setTimeout(resolve, (attempt + 1) * 1000)
+      );
+    }
 
     if (!response.ok) {
       console.error('Errore Gemini:', data);
